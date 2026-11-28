@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EduGroup AI — Quản lý Bài tập & Chấm điểm</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <style>
+    body { background-color: #f8f9fa; font-family: system-ui, -apple-system, sans-serif; }
+    .navbar-brand { font-weight: 700; letter-spacing: -0.5px; }
+    .card { border: none; box-shadow: 0 0.125rem 0.25rem rgba(0,0,0,.075); border-radius: 0.5rem; }
+    .stat-card { border-left: 4px solid #1a73e8; }
+    .spinner-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.7); z-index: 9999; display: flex; align-items: center; justify-content: center; }
+  </style>
+</head>
+<body>
+  <div id="loadingOverlay" class="spinner-overlay">
+    <div class="text-center">
+      <div class="spinner-border text-primary mb-2" role="status"></div>
+      <div class="text-muted fw-semibold">Đang đồng bộ dữ liệu EduGroup AI...</div>
+    </div>
+  </div>
+
+  <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+    <div class="container-fluid px-4">
+      <a class="navbar-brand d-flex align-items-center gap-2" href="#">
+        <i class="bi bi-robot fs-4"></i> EduGroup AI <span class="badge bg-light text-primary fs-6">Web App</span>
+      </a>
+      <div class="d-flex align-items-center gap-3 text-white">
+        <span id="schoolTitle" class="d-none d-md-inline small opacity-75">Tổ Toán – Tin</span>
+        <span id="userEmailBadge" class="badge bg-dark bg-opacity-25 font-monospace small"></span>
+        <button class="btn btn-sm btn-light" onclick="loadData()"><i class="bi bi-arrow-clockwise"></i> Làm mới</button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container-fluid px-4 py-4">
+    <div id="alertContainer"></div>
+
+    <ul class="nav nav-tabs mb-4" id="mainTab" role="tablist">
+      <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabDashboard"><i class="bi bi-speedometer2"></i> Tổng quan</button></li>
+      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabAssignments"><i class="bi bi-journal-check"></i> Bài tập</button></li>
+      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabSubmissions"><i class="bi bi-inbox"></i> Bài nộp & AI Chấm</button></li>
+      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabGrades"><i class="bi bi-award"></i> Duyệt điểm</button></li>
+      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabProfessional"><i class="bi bi-people"></i> Chuyên môn tổ</button></li>
+    </ul>
+
+    <div class="tab-content">
+      <!-- TAB DASHBOARD -->
+      <div class="tab-pane fade show active" id="tabDashboard">
+        <div class="row g-3 mb-4">
+          <div class="col-md-3">
+            <div class="card stat-card p-3">
+              <div class="text-muted small">Tổng học sinh</div>
+              <div class="fs-3 fw-bold text-primary" id="statStudents">0</div>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <div class="card stat-card p-3" style="border-left-color: #34a853;">
+              <div class="text-muted small">Bài tập đang mở</div>
+              <div class="fs-3 fw-bold text-success" id="statAssignments">0</div>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <div class="card stat-card p-3" style="border-left-color: #fbbc04;">
+              <div class="text-muted small">Bài nộp hợp lệ</div>
+              <div class="fs-3 fw-bold text-warning" id="statSubmissions">0</div>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <div class="card stat-card p-3" style="border-left-color: #ea4335;">
+              <div class="text-muted small">Điểm đã công bố</div>
+              <div class="fs-3 fw-bold text-danger" id="statGrades">0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-4">
+          <div class="col-lg-6">
+            <div class="card p-4">
+              <h5 class="card-title mb-3"><i class="bi bi-pie-chart text-primary"></i> Thống kê sĩ số theo lớp</h5>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle">
+                  <thead class="table-light"><tr><th>Lớp</th><th>Số học sinh</th></tr></thead>
+                  <tbody id="classSummaryBody"><tr><td colspan="2" class="text-muted text-center">Đang tải...</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-6">
+            <div class="card p-4">
+              <h5 class="card-title mb-3"><i class="bi bi-lightning text-warning"></i> Thao tác nhanh</h5>
+              <div class="d-grid gap-2">
+                <button class="btn btn-outline-primary text-start" onclick="runSync()"><i class="bi bi-arrow-repeat"></i> Đồng bộ bài nộp từ Google Form</button>
+                <button class="btn btn-outline-success text-start" onclick="runGradePending()"><i class="bi bi-robot"></i> Chấm AI hàng loạt cho các bài chờ</button>
+                <button class="btn btn-outline-warning text-start" onclick="runReminders()"><i class="bi bi-envelope-check"></i> Gửi email nhắc deadline cho học sinh</button>
+                <a id="formLinkBtn" href="#" target="_blank" class="btn btn-outline-secondary text-start d-none"><i class="bi bi-google"></i> Mở Google Form nộp bài</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>

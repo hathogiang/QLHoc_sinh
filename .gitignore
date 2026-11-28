@@ -1,0 +1,16 @@
+# Local clasp linkage identifies a specific Google Apps Script project.
+.clasp.json
+
+# Node/npm local artifacts.
+node_modules/
+npm-debug.log*
+
+# Local editor and operating-system files.
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+
+# Never store secrets in the repository.
+.env
+.env.*
