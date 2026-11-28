@@ -3,17 +3,17 @@
 function doGet() {
   try {
     assertWebAccess_();
-    const template = HtmlService.createTemplateFromFile("Index");
+    const template = HtmlService.createTemplateFromFile('Index');
     return template.evaluate()
-      .setTitle("EduGroup AI � Qu?n l� b�i t?p & Ch?m di?m")
+      .setTitle('EduGroup AI — Quản lý Bài tập và Chấm điểm')
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   } catch (error) {
     return HtmlService.createHtmlOutput(
       `<div style="font-family:sans-serif;max-width:560px;margin:40px auto;padding:24px;border:1px solid #dadce0;border-radius:8px;">
-        <h2 style="color:#c5221f;margin-top:0;">Kh�ng c� quy?n truy c?p EduGroup AI</h2>
+        <h2 style="color:#c5221f;margin-top:0;">Không có quyền truy cập EduGroup AI</h2>
         <p>${escapeHtml_(error.message)}</p>
       </div>`
-    ).setTitle("EduGroup AI � Truy c?p b? t? ch?i");
+    ).setTitle('EduGroup AI — Truy cập bị từ chối');
   }
 }
 
@@ -27,7 +27,7 @@ function assertWebAccess_() {
 
   const activeEmail = normalizeText_(Session.getActiveUser().getEmail()).toLowerCase();
   if (!activeEmail || !whitelist.includes(activeEmail)) {
-    throw new Error("T�i kho?n c?a b?n chua n?m trong danh s�ch TEACHER_EMAILS du?c ph�p truy c?p.");
+    throw new Error('Tài khoản của bạn chưa nằm trong danh sách TEACHER_EMAILS được phép truy cập.');
   }
 }
 
@@ -36,8 +36,8 @@ function withWebErrorHandling_(action, callback) {
     assertWebAccess_();
     return callback();
   } catch (error) {
-    logEvent_("ERROR", action, error.message, { stack: error.stack });
-    throw new Error(error.message || "�� x?y ra l?i khi x? l� y�u c?u.");
+    logEvent_('ERROR', action, error.message, { stack: error.stack });
+    throw new Error(error.message || 'Đã xảy ra lỗi khi xử lý yêu cầu.');
   }
 }
 
@@ -48,7 +48,7 @@ function serializeRecordData_(data) {
     if (value instanceof Date) {
       result[key] = formatDate_(value);
     } else if (value === undefined || value === null) {
-      result[key] = "";
+      result[key] = '';
     } else {
       result[key] = value;
     }
@@ -66,7 +66,7 @@ function buildWebSnapshot_() {
 
   const classes = Array.from(new Set(students.map((s) => normalizeText_(s.Lop)).filter(Boolean))).sort();
   return {
-    schoolName: config.schoolName || "T? To�n � Tin",
+    schoolName: config.schoolName || 'Tổ Toán — Tin',
     formUrl: config.formUrl,
     geminiModel: config.geminiModel,
     hasGeminiKey: Boolean(config.geminiApiKey),
@@ -82,119 +82,119 @@ function buildWebSnapshot_() {
 }
 
 function apiGetInitialData() {
-  return withWebErrorHandling_("apiGetInitialData", () => buildWebSnapshot_());
+  return withWebErrorHandling_('apiGetInitialData', () => buildWebSnapshot_());
 }
 
 function apiCreateAssignment(payload) {
-  return withWebErrorHandling_("apiCreateAssignment", () => {
+  return withWebErrorHandling_('apiCreateAssignment', () => {
     const input = payload || {};
     const tenBai = normalizeText_(input.tenBai);
-    if (!tenBai) throw new Error("T�n b�i t?p kh�ng du?c d? tr?ng.");
+    if (!tenBai) throw new Error('Tên bài tập không được để trống.');
 
     let maBai = normalizeKey_(input.maBai);
     if (!maBai) {
-      maBai = createId_("BT");
+      maBai = createId_('BT');
     } else if (findAssignment_(maBai)) {
-      throw new Error(`M� b�i t?p �${maBai}� d� t?n t?i.`);
+      throw new Error(`Mã bài tập "${maBai}" đã tồn tại.`);
     }
 
     const hanNopMs = parseDateMs_(input.hanNop);
     if (normalizeText_(input.hanNop) && hanNopMs === null) {
-      throw new Error("H?n n?p kh�ng d�ng d?nh d?ng (v� d?: 31/12/2026 23:59).");
+      throw new Error('Hạn nộp không đúng định dạng (ví dụ: 31/12/2026 23:59).');
     }
 
     appendRecord_(SHEET.ASSIGNMENTS, {
       MaBai: maBai,
       TenBai: tenBai,
       MoTa: normalizeText_(input.moTa),
-      LoaiBai: normalizeText_(input.loaiBai) || "CaNhan",
-      LopApDung: normalizeText_(input.lopApDung) || "TatCa",
+      LoaiBai: normalizeText_(input.loaiBai) || 'CaNhan',
+      LopApDung: normalizeText_(input.lopApDung) || 'TatCa',
       NgayMoNop: now_(),
-      HanNop: hanNopMs !== null ? new Date(hanNopMs) : "",
+      HanNop: hanNopMs !== null ? new Date(hanNopMs) : '',
       LinkTaiLieu: normalizeText_(input.linkTaiLieu),
       TieuChiDanhGia: normalizeText_(input.tieuChiDanhGia),
       MucTieuHocTap: normalizeText_(input.mucTieuHocTap),
       DiemToiDa: toNumber_(input.diemToiDa, 10),
-      ChoPhepNopMuon: input.choPhepNopMuon === "Khong" ? "Khong" : "Co",
+      ChoPhepNopMuon: input.choPhepNopMuon === 'Khong' ? 'Khong' : 'Co',
       SoLanNopToiDa: toNumber_(input.soLanNopToiDa, 0),
-      CanAICham: input.canAICham === "Khong" ? "Khong" : "Co",
-      CheDoCham: normalizeText_(input.cheDoCham) || "CaNhan",
+      CanAICham: input.canAICham === 'Khong' ? 'Khong' : 'Co',
+      CheDoCham: normalizeText_(input.cheDoCham) || 'CaNhan',
       TrangThai: normalizeText_(input.trangThai) || STATUS.ASSIGNMENT_PUBLISHED,
       NguoiTao: getCurrentUserEmail_(),
       NgayTao: now_(),
     });
     refreshDashboard_();
-    logEvent_("INFO", "apiCreateAssignment", `T?o b�i t?p ${maBai} t? Web App.`);
-    return { message: `�� t?o b�i t?p ${maBai}.`, data: buildWebSnapshot_() };
+    logEvent_('INFO', 'apiCreateAssignment', `Tạo bài tập ${maBai} từ Web App.`);
+    return { message: `Đã tạo bài tập ${maBai}.`, data: buildWebSnapshot_() };
   });
 }
 
 function apiUpdateAssignmentStatus(assignmentId, newStatus) {
-  return withWebErrorHandling_("apiUpdateAssignmentStatus", () => {
+  return withWebErrorHandling_('apiUpdateAssignmentStatus', () => {
     const allowed = [STATUS.ASSIGNMENT_DRAFT, STATUS.ASSIGNMENT_PUBLISHED, STATUS.ASSIGNMENT_CLOSED];
     const targetStatus = normalizeKey_(newStatus);
-    if (!allowed.includes(targetStatus)) throw new Error("Tr?ng th�i b�i t?p kh�ng h?p l?.");
+    if (!allowed.includes(targetStatus)) throw new Error('Trạng thái bài tập không hợp lệ.');
     const assignment = findAssignment_(assignmentId);
-    if (!assignment) throw new Error(`Kh�ng t�m th?y b�i t?p ${assignmentId}.`);
+    if (!assignment) throw new Error(`Không tìm thấy bài tập ${assignmentId}.`);
     updateRecord_(assignment, { TrangThai: targetStatus });
     refreshDashboard_();
-    logEvent_("INFO", "apiUpdateAssignmentStatus", `C?p nh?t tr?ng th�i ${assignmentId} -> ${targetStatus}.`);
-    return { message: `�� chuy?n ${assignmentId} sang ${targetStatus}.`, data: buildWebSnapshot_() };
+    logEvent_('INFO', 'apiUpdateAssignmentStatus', `Cập nhật trạng thái ${assignmentId} -> ${targetStatus}.`);
+    return { message: `Đã chuyển ${assignmentId} sang ${targetStatus}.`, data: buildWebSnapshot_() };
   });
 }
 
 function apiSynchronizeSubmissions() {
-  return withWebErrorHandling_("apiSynchronizeSubmissions", () => {
+  return withWebErrorHandling_('apiSynchronizeSubmissions', () => {
     const result = runFullSynchronization_();
     refreshDashboard_();
     return {
-      message: `�� nh?p ${result.imported} ph?n h?i Form v� ki?m tra ${result.checked} b�i n?p.`,
+      message: `Đã nhập ${result.imported} phản hồi Form và kiểm tra ${result.checked} bài nộp.`,
       data: buildWebSnapshot_(),
     };
   });
 }
 
 function apiGradeSubmissionWithAi(submissionId) {
-  return withWebErrorHandling_("apiGradeSubmissionWithAi", () => {
-    const submission = findRecordBy_(SHEET.SUBMISSIONS, "MaNop", submissionId);
-    if (!submission) throw new Error(`Kh�ng t�m th?y b�i n?p ${submissionId}.`);
+  return withWebErrorHandling_('apiGradeSubmissionWithAi', () => {
+    const submission = findRecordBy_(SHEET.SUBMISSIONS, 'MaNop', submissionId);
+    if (!submission) throw new Error(`Không tìm thấy bài nộp ${submissionId}.`);
     gradeSubmissionWithAi_(submission);
     return {
-      message: `�� t?o d? xu?t ch?m AI cho ${submissionId}. H�y ki?m tra ? tab Duy?t di?m.`,
+      message: `Đã tạo đề xuất chấm AI cho ${submissionId}. Hãy kiểm tra tab Duyệt điểm.`,
       data: buildWebSnapshot_(),
     };
   });
 }
 
 function apiGradePendingWithAi() {
-  return withWebErrorHandling_("apiGradePendingWithAi", () => {
+  return withWebErrorHandling_('apiGradePendingWithAi', () => {
     const result = gradePendingSubmissionsBatch_(APP.MAX_AI_BATCH_SIZE);
-    const errorNote = result.errors.length ? ` (${result.errors.length} b�i l?i)` : "";
+    const errorNote = result.errors.length ? ` (${result.errors.length} bài lỗi)` : '';
     return {
-      message: `�� x? l� ${result.processed}/${result.total} b�i n?p b?ng AI${errorNote}.`,
+      message: `Đã xử lý ${result.processed}/${result.total} bài nộp bằng AI${errorNote}.`,
       data: buildWebSnapshot_(),
     };
   });
 }
 
 function apiApproveGrade(payload) {
-  return withWebErrorHandling_("apiApproveGrade", () => {
+  return withWebErrorHandling_('apiApproveGrade', () => {
     const input = payload || {};
     approveGradeById_(input.maDanhGia, input.diemGiaoVien, input.nhanXetGiaoVien, input.lyDoDieuChinh);
     refreshDashboard_();
     return {
-      message: `�� duy?t v� c�ng b? di?m ${input.maDanhGia}.`,
+      message: `Đã duyệt và công bố điểm ${input.maDanhGia}.`,
       data: buildWebSnapshot_(),
     };
   });
 }
 
 function apiCreateProfessionalActivity(payload) {
-  return withWebErrorHandling_("apiCreateProfessionalActivity", () => {
+  return withWebErrorHandling_('apiCreateProfessionalActivity', () => {
     const input = payload || {};
     const tenHoatDong = normalizeText_(input.tenHoatDong);
-    if (!tenHoatDong) throw new Error("T�n ho?t d?ng chuy�n m�n kh�ng du?c d? tr?ng.");
-    const maHoatDong = normalizeKey_(input.maHoatDong) || createId_("CM");
+    if (!tenHoatDong) throw new Error('Tên hoạt động chuyên môn không được để trống.');
+    const maHoatDong = normalizeKey_(input.maHoatDong) || createId_('CM');
     const thoiGianMs = parseDateMs_(input.thoiGian);
 
     appendRecord_(SHEET.PROFESSIONAL, {
@@ -209,25 +209,24 @@ function apiCreateProfessionalActivity(payload) {
       NguoiChuTri: normalizeText_(input.nguoiChuTri) || getCurrentUserEmail_(),
       GhiChu: normalizeText_(input.ghiChu),
     });
-    logEvent_("INFO", "apiCreateProfessionalActivity", `T?o ho?t d?ng chuy�n m�n ${maHoatDong}.`);
-    return { message: `�� luu ho?t d?ng ${maHoatDong}.`, data: buildWebSnapshot_() };
+    logEvent_('INFO', 'apiCreateProfessionalActivity', `Tạo hoạt động chuyên môn ${maHoatDong}.`);
+    return { message: `Đã lưu hoạt động ${maHoatDong}.`, data: buildWebSnapshot_() };
   });
 }
 
 function apiSendDeadlineReminders() {
-  return withWebErrorHandling_("apiSendDeadlineReminders", () => {
+  return withWebErrorHandling_('apiSendDeadlineReminders', () => {
     const sent = sendDeadlineReminders();
-    return { message: `�� g?i ${sent} email nh?c deadline.`, data: buildWebSnapshot_() };
+    return { message: `Đã gửi ${sent} email nhắc deadline.`, data: buildWebSnapshot_() };
   });
 }
 
 function apiCreateClassReport(className) {
-  return withWebErrorHandling_("apiCreateClassReport", () => {
+  return withWebErrorHandling_('apiCreateClassReport', () => {
     const result = generateClassGradeReport_(className);
     return {
-      message: `�� t?o sheet ${result.reportName} v?i ${result.count} d�ng di?m trong Google Spreadsheet.`,
+      message: `Đã tạo sheet ${result.reportName} với ${result.count} dòng điểm.`,
       data: buildWebSnapshot_(),
     };
   });
 }
-
