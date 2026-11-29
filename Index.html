@@ -104,6 +104,10 @@
   <script>
     let snapshot = null;
 
+    function isGasEnvironment() {
+      return typeof google !== 'undefined' && google && google.script && google.script.run;
+    }
+
     function esc(value) {
       return String(value == null ? '' : value).replace(/[&<>"']/g, (char) =>
         ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char]));
@@ -115,14 +119,63 @@
 
     function showAlert(message, error) {
       document.getElementById('alertContainer').innerHTML =
-        `<div class="alert alert-${error ? 'danger' : 'success'} alert-dismissible" role="alert">${esc(message)}
+        `<div class="alert alert-${error ? 'danger' : 'success'} alert-dismissible fade show" role="alert">${esc(message)}
           <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>`;
     }
 
+    const MOCK_DATA = {
+      schoolName: 'Tổ Toán — Tin (Chế độ Xem trước)',
+      formUrl: 'https://forms.google.com',
+      geminiModel: 'gemini-2.5-flash',
+      hasGeminiKey: true,
+      userEmail: 'giaovien.demo@school.edu.vn',
+      dashboard: {
+        totalStudents: 45,
+        openAssignments: 3,
+        validSubmissions: 38,
+        lateSubmissions: 2,
+        publishedGrades: 30,
+        classRows: [
+          { lop: '10A1', soHocSinh: 22 },
+          { lop: '10A2', soHocSinh: 23 }
+        ],
+        updatedAt: '28/11/2026 22:00'
+      },
+      classes: ['10A1', '10A2'],
+      students: [
+        { MaHS: 'HS001', HoTen: 'Nguyễn Văn A', Lop: '10A1', Email: 'hsa@school.edu.vn', TrangThai: 'DangHoc' },
+        { MaHS: 'HS002', HoTen: 'Trần Thị B', Lop: '10A2', Email: 'hsb@school.edu.vn', TrangThai: 'DangHoc' }
+      ],
+      assignments: [
+        { MaBai: 'BT01', TenBai: 'Bài tập Đại số Chữ số & Hàm số', LopApDung: '10A1, 10A2', HanNop: '31/12/2026 23:59', TrangThai: 'DA_GIAO' },
+        { MaBai: 'BT02', TenBai: 'Lập trình Python tính tổng mảng', LopApDung: '10A1', HanNop: '25/12/2026 23:59', TrangThai: 'DA_GIAO' }
+      ],
+      submissions: [
+        { MaNop: 'NOP001', MaHS: 'HS001', MaBai: 'BT01', TrangThaiNop: 'CHO_CHAM', DaXuLyAI: false },
+        { MaNop: 'NOP002', MaHS: 'HS002', MaBai: 'BT02', TrangThaiNop: 'HOP_LE', DaXuLyAI: true }
+      ],
+      grades: [
+        { MaDanhGia: 'DG001', HoTen: 'Trần Thị B', Lop: '10A2', DiemAIDeXuat: 8.5, DiemChinhThuc: 9.0, TrangThaiCham: 'DA_CONG_BO', NhanXetGiaoVien: 'Bài làm tốt, trình bày sạch đẹp.' }
+      ],
+      professional: [
+        { MaHoatDong: 'CM001', TenHoatDong: 'Họp Tổ Toán-Tin Tháng 11', ThoiGian: '30/11/2026 14:00', DiaDiem: 'Phòng Hội đồng' }
+      ]
+    };
+
     function callServer(method, args, successMessage) {
+      if (!isGasEnvironment()) {
+        showLoading(true);
+        setTimeout(() => {
+          showLoading(false);
+          showAlert((successMessage || 'Thao tác thành công.') + ' (Chế độ xem trước Demo - Chưa deploy Google Apps Script)', false);
+        }, 300);
+        return;
+      }
       showLoading(true);
-      const runner = args ? google.script.run.withSuccessHandler(renderResult).withFailureHandler(renderError)[method](...args)
-        : google.script.run.withSuccessHandler(renderResult).withFailureHandler(renderError)[method]();
+      google.script.run
+        .withSuccessHandler(renderResult)
+        .withFailureHandler(renderError)[method](...(args || []));
+
       function renderResult(result) {
         showLoading(false);
         snapshot = result.data || snapshot;
@@ -133,11 +186,17 @@
         showLoading(false);
         showAlert(error.message || 'Thao tác thất bại.', true);
       }
-      return runner;
     }
 
     function loadData() {
       showLoading(true);
+      if (!isGasEnvironment()) {
+        showLoading(false);
+        snapshot = MOCK_DATA;
+        render(MOCK_DATA);
+        showAlert('⚠️ Bạn đang mở file Index.html trực tiếp trên trình duyệt local (file://). Để chạy Web App EduGroup AI thực tế kết nối Google Sheet, hãy triển khai (Deploy Web App) trong Google Apps Script (xem file README.md).', true);
+        return;
+      }
       google.script.run.withSuccessHandler((data) => {
         snapshot = data;
         render(data);
