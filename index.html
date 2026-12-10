@@ -52,6 +52,7 @@
             <button class="btn btn-outline-primary" onclick="runAction('apiSynchronizeSubmissions')">Đồng bộ bài nộp</button>
             <button class="btn btn-outline-success" onclick="runAction('apiGradePendingWithAi')">Chấm AI hàng loạt</button>
             <button class="btn btn-outline-warning" onclick="runAction('apiSendDeadlineReminders')">Gửi nhắc deadline</button>
+            <button class="btn btn-outline-info" onclick="createClassReportPrompt()">Tạo bảng điểm lớp</button>
             <a id="formLinkBtn" class="btn btn-outline-secondary d-none" target="_blank">Mở Google Form</a>
           </div></div></div>
         </div>
@@ -71,7 +72,7 @@
               <button class="btn btn-primary w-100" type="submit">Tạo bài tập</button>
             </form>
           </div></div>
-          <div class="col-lg-8"><div class="card p-4"><h5>Danh sách bài tập</h5><div class="table-responsive"><table class="table table-sm table-hover"><thead><tr><th>Mã</th><th>Tên</th><th>Lớp</th><th>Hạn</th><th>Trạng thái</th></tr></thead><tbody id="assignmentBody"></tbody></table></div></div></div>
+          <div class="col-lg-8"><div class="card p-4"><h5>Danh sách bài tập</h5><div class="table-responsive"><table class="table table-sm table-hover"><thead><tr><th>Mã</th><th>Tên</th><th>Lớp</th><th>Hạn</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="assignmentBody"></tbody></table></div></div></div>
         </div>
       </div>
 
@@ -211,6 +212,16 @@
       callServer(method, null);
     }
 
+    function createClassReportPrompt() {
+      const className = window.prompt('Nhập tên lớp cần tạo bảng điểm (ví dụ: 10A1):', '10A1');
+      if (!className) return;
+      callServer('apiCreateClassReport', [className]);
+    }
+
+    function toggleAssignmentStatus(maBai, newStatus) {
+      callServer('apiUpdateAssignmentStatus', [maBai, newStatus]);
+    }
+
     function render(data) {
       document.getElementById('schoolTitle').textContent = data.schoolName || '';
       document.getElementById('userEmail').textContent = data.userEmail || '';
@@ -223,9 +234,20 @@
         ? data.dashboard.classRows.map((row) => `<tr><td>${esc(row.lop)}</td><td>${row.soHocSinh}</td></tr>`).join('')
         : '<tr><td colspan="2" class="text-muted">Chưa có dữ liệu</td></tr>';
 
-      document.getElementById('assignmentBody').innerHTML = data.assignments.map((row) =>
-        `<tr><td>${esc(row.MaBai)}</td><td>${esc(row.TenBai)}</td><td>${esc(row.LopApDung)}</td><td>${esc(row.HanNop)}</td><td>${esc(row.TrangThai)}</td></tr>`).join('')
-        || '<tr><td colspan="5" class="text-muted">Chưa có bài tập</td></tr>';
+      document.getElementById('assignmentBody').innerHTML = data.assignments.map((row) => {
+        const isOpen = row.TrangThai === 'DA_GIAO';
+        const nextStatus = isOpen ? 'DA_DONG' : 'DA_GIAO';
+        const btnLabel = isOpen ? 'Đóng bài' : 'Mở bài';
+        const btnClass = isOpen ? 'btn-outline-secondary' : 'btn-outline-success';
+        return `<tr>
+          <td>${esc(row.MaBai)}</td>
+          <td>${esc(row.TenBai)}</td>
+          <td>${esc(row.LopApDung)}</td>
+          <td>${esc(row.HanNop)}</td>
+          <td><span class="badge ${isOpen ? 'bg-success' : 'bg-secondary'}">${esc(row.TrangThai)}</span></td>
+          <td><button class="btn btn-sm ${btnClass}" onclick="toggleAssignmentStatus('${esc(row.MaBai)}', '${nextStatus}')">${btnLabel}</button></td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="6" class="text-muted">Chưa có bài tập</td></tr>';
 
       document.getElementById('submissionBody').innerHTML = data.submissions.map((row) =>
         `<tr><td>${esc(row.MaNop)}</td><td>${esc(row.MaHS)}</td><td>${esc(row.MaBai)}</td><td>${esc(row.TrangThaiNop)}</td><td>${row.DaXuLyAI ? 'Đã thử AI' : 'Chưa thử AI'}</td>
@@ -233,13 +255,15 @@
         || '<tr><td colspan="6" class="text-muted">Chưa có bài nộp</td></tr>';
 
       document.getElementById('gradeBody').innerHTML = data.grades.map((row) =>
-        `<tr><td>${esc(row.MaDanhGia)}</td><td>${esc(row.HoTen)}</td><td>${esc(row.Lop)}</td><td>${esc(row.DiemAIDeXuat)}</td><td>${esc(row.DiemChinhThuc)}</td><td>${esc(row.TrangThaiCham)}</td>
-        <td><button class="btn btn-sm btn-outline-success" onclick='approveGrade(${JSON.stringify({
-          maDanhGia: row.MaDanhGia,
-          diemGiaoVien: row.DiemGiaoVien || row.DiemAIDeXuat,
-          nhanXetGiaoVien: row.NhanXetGiaoVien || row.NhanXetAI,
-          lyDoDieuChinh: row.LyDoDieuChinh
-        }).replace(/'/g, '&#039;')})'>Duyệt</button></td></tr>`).join('')
+        `<tr>
+          <td>${esc(row.MaDanhGia)}</td>
+          <td>${esc(row.HoTen)}</td>
+          <td>${esc(row.Lop)}</td>
+          <td>${esc(row.DiemAIDeXuat)}</td>
+          <td>${esc(row.DiemChinhThuc)}</td>
+          <td><span class="badge ${row.TrangThaiCham === 'DA_CONG_BO' ? 'bg-primary' : 'bg-warning text-dark'}">${esc(row.TrangThaiCham)}</span></td>
+          <td><button class="btn btn-sm btn-outline-success" onclick="approveGrade('${esc(row.MaDanhGia)}')">Duyệt</button></td>
+        </tr>`).join('')
         || '<tr><td colspan="7" class="text-muted">Chưa có điểm</td></tr>';
 
       document.getElementById('professionalBody').innerHTML = data.professional.map((row) =>
@@ -273,10 +297,17 @@
       callServer('apiGradeSubmissionWithAi', [maNop]);
     }
 
-    function approveGrade(payload) {
-      const score = window.prompt('Điểm chính thức', payload.diemGiaoVien == null ? '' : payload.diemGiaoVien);
+    function approveGrade(maDanhGia) {
+      const row = (snapshot && snapshot.grades || []).find((g) => g.MaDanhGia === maDanhGia);
+      const defaultScore = row ? (row.DiemGiaoVien || row.DiemAIDeXuat || '') : '';
+      const score = window.prompt('Điểm chính thức:', defaultScore);
       if (score === null) return;
-      payload.diemGiaoVien = score;
+      const payload = {
+        maDanhGia: maDanhGia,
+        diemGiaoVien: score,
+        nhanXetGiaoVien: row ? (row.NhanXetGiaoVien || row.NhanXetAI || '') : '',
+        lyDoDieuChinh: row ? (row.LyDoDieuChinh || '') : ''
+      };
       callServer('apiApproveGrade', [payload]);
     }
 
