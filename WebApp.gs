@@ -3,10 +3,9 @@
 function doGet() {
   try {
     assertWebAccess_();
-    const template = HtmlService.createTemplateFromFile('Index');
+    const template = HtmlService.createTemplateFromFile('index');
     return template.evaluate()
-      .setTitle('EduGroup AI — Quản lý Bài tập và Chấm điểm')
-      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+      .setTitle('EduGroup AI — Quản lý Bài tập và Chấm điểm');
   } catch (error) {
     return HtmlService.createHtmlOutput(
       `<div style="font-family:sans-serif;max-width:560px;margin:40px auto;padding:24px;border:1px solid #dadce0;border-radius:8px;">

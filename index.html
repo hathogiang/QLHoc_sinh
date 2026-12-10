@@ -194,7 +194,7 @@
         showLoading(false);
         snapshot = MOCK_DATA;
         render(MOCK_DATA);
-        showAlert('⚠️ Bạn đang mở file Index.html trực tiếp trên trình duyệt local (file://). Để chạy Web App EduGroup AI thực tế kết nối Google Sheet, hãy triển khai (Deploy Web App) trong Google Apps Script (xem file README.md).', true);
+        showAlert('⚠️ Bạn đang mở file index.html trực tiếp trên trình duyệt local (file://). Để chạy Web App EduGroup AI thực tế kết nối Google Sheet, hãy triển khai (Deploy Web App) trong Google Apps Script (xem file README.md).', true);
         return;
       }
       google.script.run.withSuccessHandler((data) => {
@@ -228,7 +228,7 @@
         || '<tr><td colspan="5" class="text-muted">Chưa có bài tập</td></tr>';
 
       document.getElementById('submissionBody').innerHTML = data.submissions.map((row) =>
-        `<tr><td>${esc(row.MaNop)}</td><td>${esc(row.MaHS)}</td><td>${esc(row.MaBai)}</td><td>${esc(row.TrangThaiNop)}</td><td>${row.DaXuLyAI ? 'Đã xử lý' : 'Chưa xử lý'}</td>
+        `<tr><td>${esc(row.MaNop)}</td><td>${esc(row.MaHS)}</td><td>${esc(row.MaBai)}</td><td>${esc(row.TrangThaiNop)}</td><td>${row.DaXuLyAI ? 'Đã thử AI' : 'Chưa thử AI'}</td>
         <td><button class="btn btn-sm btn-outline-primary" onclick="gradeSubmission('${esc(row.MaNop)}')">Chấm AI</button></td></tr>`).join('')
         || '<tr><td colspan="6" class="text-muted">Chưa có bài nộp</td></tr>';
 
