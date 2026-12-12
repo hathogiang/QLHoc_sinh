@@ -189,6 +189,41 @@ function apiApproveGrade(payload) {
   });
 }
 
+function apiApproveGradesBatch(gradeIds) {
+  return withWebErrorHandling_('apiApproveGradesBatch', () => {
+    const ids = Array.isArray(gradeIds) ? gradeIds : [];
+    if (!ids.length) throw new Error('Không có bản ghi điểm nào được chọn để duyệt.');
+    let count = 0;
+    const errors = [];
+    ids.forEach((id) => {
+      try {
+        approveGradeById_(id, '', '', '');
+        count += 1;
+      } catch (error) {
+        errors.push(`${id}: ${error.message}`);
+      }
+    });
+    refreshDashboard_();
+    const note = errors.length ? ` (${errors.length} bản ghi bỏ qua)` : '';
+    return {
+      message: `Đã duyệt và công bố nhanh ${count}/${ids.length} điểm${note}.`,
+      data: buildWebSnapshot_(),
+    };
+  });
+}
+
+function apiTestGeminiConnection() {
+  return withWebErrorHandling_('apiTestGeminiConnection', () => {
+    const config = getAppConfig_();
+    if (!config.geminiApiKey) throw new Error('Chưa cấu hình GEMINI_API_KEY trong Script Properties.');
+    callGemini_('Trả về JSON: {"ok": true}');
+    return {
+      message: `Kết nối Gemini OK (model: ${config.geminiModel}).`,
+      data: buildWebSnapshot_(),
+    };
+  });
+}
+
 function apiCreateProfessionalActivity(payload) {
   return withWebErrorHandling_('apiCreateProfessionalActivity', () => {
     const input = payload || {};
