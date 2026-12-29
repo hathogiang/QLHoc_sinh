@@ -13,12 +13,8 @@ function sendDeadlineReminders() {
     const allSubmissions = getRecords_(SHEET.SUBMISSIONS);
     let sent = 0;
     assignments.forEach((assignment) => {
-      const submittedStudentIds = new Set(allSubmissions
-        .filter((submission) => normalizeKey_(submission.data.MaBai) === normalizeKey_(assignment.data.MaBai) &&
-          ![STATUS.SUBMISSION_INVALID].includes(normalizeText_(submission.data.TrangThaiNop)))
-        .map((submission) => normalizeKey_(submission.data.MaHS)));
       getStudentsForAssignment_(assignment).forEach((student) => {
-        if (submittedStudentIds.has(normalizeKey_(student.data.MaHS)) || !normalizeText_(student.data.Email)) return;
+        if (hasStudentSubmittedAssignment_(student, assignment, allSubmissions) || !normalizeText_(student.data.Email)) return;
         if (sendReminderOnce_(student, assignment, config)) sent += 1;
       });
     });
@@ -28,6 +24,23 @@ function sendDeadlineReminders() {
     logEvent_('ERROR', 'sendDeadlineReminders', error.message, { stack: error.stack });
     throw error;
   }
+}
+
+function hasStudentSubmittedAssignment_(student, assignment, submissions) {
+  const assignmentId = normalizeKey_(assignment.data.MaBai);
+  const studentId = normalizeKey_(student.data.MaHS);
+  const groupId = normalizeKey_(student.data.MaNhom);
+  const isGroupAssignment = normalizeKey_(assignment.data.LoaiBai) === 'NHOM';
+  return submissions.some((submission) => {
+    if (normalizeKey_(submission.data.MaBai) !== assignmentId ||
+        normalizeText_(submission.data.TrangThaiNop) === STATUS.SUBMISSION_INVALID) {
+      return false;
+    }
+    if (isGroupAssignment && groupId) {
+      return normalizeKey_(submission.data.MaNhom) === groupId;
+    }
+    return normalizeKey_(submission.data.MaHS) === studentId;
+  });
 }
 
 function sendDeadlineRemindersFromMenu() {

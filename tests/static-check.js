@@ -51,6 +51,13 @@ assert(mergedSource.includes('responseMimeType'),
   'Gemini response must request structured JSON.');
 assert(mergedSource.includes('DiemAIDeXuat') && mergedSource.includes('DiemChinhThuc'),
   'AI suggested score and official score must remain separate.');
+const webAppSource = read('WebApp.gs');
+const templateMatch = webAppSource.match(/createTemplateFromFile\(['"]([^'"]+)['"]\)/);
+assert(templateMatch, 'Web App must load an HTML template.');
+assert(fs.existsSync(path.join(root, `${templateMatch[1]}.html`)),
+  `Web App template is missing: ${templateMatch[1]}.html`);
+assert(!webAppSource.includes('XFrameOptionsMode.ALLOWALL'),
+  'Web App must not disable X-Frame-Options without an explicit embedding requirement.');
 
 for (const file of sourceFiles) {
   const source = read(file);
@@ -67,7 +74,7 @@ for (const file of sourceFiles) {
 // Chạy unit test cho các hàm thuần logic trong VM sandbox.
 const sandbox = { console };
 vm.createContext(sandbox);
-for (const file of ['Constants.gs', 'Utils.gs', 'StudentAssignmentService.gs', 'GeminiService.gs']) {
+for (const file of ['Constants.gs', 'Utils.gs', 'StudentAssignmentService.gs', 'GeminiService.gs', 'NotificationService.gs']) {
   vm.runInContext(read(file), sandbox, { filename: file });
 }
 
@@ -94,5 +101,14 @@ assert(sandbox.isAssignmentApplicableToClass_({ data: { LopApDung: '10A1, 10A2' 
   'Class matching should be case-insensitive.');
 assert(sandbox.isAssignmentApplicableToClass_({ data: { LopApDung: '10A1' } }, '11A1') === false,
   'Unassigned class should return false.');
+
+const groupAssignment = { data: { MaBai: 'BT_NHOM', LoaiBai: 'Nhom' } };
+const groupMember = { data: { MaHS: 'HS002', MaNhom: 'NHOM_01' } };
+const validGroupSubmission = [{ data: { MaBai: 'BT_NHOM', MaHS: 'HS001', MaNhom: 'NHOM_01', TrangThaiNop: 'CHO_CHAM' } }];
+assert(sandbox.hasStudentSubmittedAssignment_(groupMember, groupAssignment, validGroupSubmission) === true,
+  'A valid group submission must count as submitted for every group member.');
+const invalidGroupSubmission = [{ data: { MaBai: 'BT_NHOM', MaHS: 'HS001', MaNhom: 'NHOM_01', TrangThaiNop: 'THIEU_HOAC_SAI_DU_LIEU' } }];
+assert(sandbox.hasStudentSubmittedAssignment_(groupMember, groupAssignment, invalidGroupSubmission) === false,
+  'An invalid group submission must not count as submitted.');
 
 console.log(`PASS: ${sourceFiles.length} Apps Script files passed static checks and unit tests.`);
