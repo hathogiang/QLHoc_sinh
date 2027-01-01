@@ -45,10 +45,18 @@ function seedConfig_(spreadsheet) {
     [CONFIG_KEYS.REMINDER_DAYS, '2', 'Số ngày trước hạn nộp cần gửi email nhắc.'],
     [CONFIG_KEYS.FORM_URL, '', 'Link Google Form nộp bài.'],
     [CONFIG_KEYS.SCHOOL_NAME, '', 'Tên trường hoặc đơn vị.'],
-    [CONFIG_KEYS.GEMINI_MODEL, 'gemini-2.5-flash', 'Tên model Gemini; có thể đổi theo model tài khoản hỗ trợ.'],
+    [CONFIG_KEYS.GEMINI_MODEL, APP.DEFAULT_GEMINI_MODEL, 'Tên model Gemini chính; có thể đổi theo model tài khoản hỗ trợ.'],
+    [CONFIG_KEYS.GEMINI_FALLBACK_MODEL, APP.DEFAULT_GEMINI_FALLBACK_MODEL, 'Model dự phòng khi model chính không tồn tại hoặc quá tải.'],
+    [CONFIG_KEYS.NOTIFY_ON_PUBLISH, 'Khong', 'Co = gửi email báo điểm cho học sinh khi giáo viên công bố.'],
     [CONFIG_KEYS.TEACHER_EMAILS, '', 'Danh sách email giáo viên được phép vào Web App (phân cách bằng dấu phẩy; để trống nếu dùng phân quyền theo Google Deploy).'],
   ];
-  if (configSheet.getLastRow() < 2) configSheet.getRange(2, 1, defaults.length, 3).setValues(defaults);
+  // Bổ sung các khóa còn thiếu (kể cả khi nâng cấp từ phiên bản cũ) mà không ghi đè giá trị giáo viên đã nhập.
+  const lastRow = configSheet.getLastRow();
+  const existingKeys = lastRow >= 2
+    ? configSheet.getRange(2, 1, lastRow - 1, 1).getValues().map((row) => normalizeText_(row[0]))
+    : [];
+  const missing = defaults.filter((row) => !existingKeys.includes(row[0]));
+  if (missing.length) configSheet.getRange(Math.max(lastRow, 1) + 1, 1, missing.length, 3).setValues(missing);
 
   const catalogSheet = spreadsheet.getSheetByName(SHEET.CATALOGS);
   if (catalogSheet.getLastRow() < 2) {
@@ -75,6 +83,13 @@ function applyDataValidations_(spreadsheet) {
   assignmentSheet.getRange('O2:O1000').setDataValidation(makeRule(['CaNhan', 'Nhom', 'NhomCoDieuChinhCaNhan']));
   studentSheet.getRange('F2:F1000').setDataValidation(makeRule(['TruongNhom', 'ThanhVien']));
   studentSheet.getRange('H2:H1000').setDataValidation(makeRule(['DangHoc', 'NghiHoc', 'ChuyenLop']));
+  const configSheet = spreadsheet.getSheetByName(SHEET.CONFIG);
+  const configKeys = configSheet.getRange(2, 1, Math.max(configSheet.getLastRow() - 1, 1), 1).getValues();
+  configKeys.forEach((row, index) => {
+    if (normalizeText_(row[0]) === CONFIG_KEYS.NOTIFY_ON_PUBLISH) {
+      configSheet.getRange(index + 2, 2).setDataValidation(makeRule(['Co', 'Khong']));
+    }
+  });
 }
 
 function formatWorkbook_(spreadsheet) {
@@ -90,6 +105,16 @@ function formatWorkbook_(spreadsheet) {
   spreadsheet.getSheetByName(SHEET.SUBMISSIONS).getRange('R:R').setNumberFormat('dd/MM/yyyy HH:mm');
   spreadsheet.getSheetByName(SHEET.GRADES).getRange('W:W').setNumberFormat('dd/MM/yyyy HH:mm');
   spreadsheet.getSheetByName(SHEET.PROFESSIONAL).getRange('C:C').setNumberFormat('dd/MM/yyyy HH:mm');
+  // Các cột nhận xét dài: xuống dòng và giới hạn độ rộng để Sheet dễ đọc.
+  const gradeSheet = spreadsheet.getSheetByName(SHEET.GRADES);
+  ['NhanXetAI', 'NhanXetGiaoVien', 'DiemManh', 'DiemYeu', 'GoiYCaiThien', 'LyDoCanKiemTra', 'ChiTietTieuChi']
+    .forEach((header) => {
+      const column = HEADERS[SHEET.GRADES].indexOf(header) + 1;
+      if (column) {
+        gradeSheet.setColumnWidth(column, 280);
+        gradeSheet.getRange(1, column, gradeSheet.getMaxRows(), 1).setWrap(true);
+      }
+    });
 }
 
 function installTriggers_() {

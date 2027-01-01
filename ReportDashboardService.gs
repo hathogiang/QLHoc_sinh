@@ -40,16 +40,27 @@ function getDashboardSummary_() {
   const submissions = getRecords_(SHEET.SUBMISSIONS);
   const grades = getRecords_(SHEET.GRADES);
 
-  const totalStudents = students.filter((student) =>
-    !student.data.TrangThai || normalizeKey_(student.data.TrangThai) === 'DANGHOC').length;
+  const activeStudents = students.filter((student) =>
+    !student.data.TrangThai || normalizeKey_(student.data.TrangThai) === 'DANGHOC');
+  const totalStudents = activeStudents.length;
   const openAssignments = assignments.filter((assignment) => isAssignmentOpen_(assignment)).length;
   const validSubmissions = submissions.filter((submission) =>
     ![STATUS.SUBMISSION_INVALID].includes(normalizeText_(submission.data.TrangThaiNop))).length;
   const lateSubmissions = submissions.filter((submission) => toBoolean_(submission.data.LaNopMuon)).length;
   const publishedGrades = grades.filter((grade) =>
     normalizeText_(grade.data.TrangThaiCham) === STATUS.GRADE_PUBLISHED).length;
+  const pendingApprovalGrades = grades.filter((grade) =>
+    normalizeText_(grade.data.TrangThaiCham) === STATUS.GRADE_AI_PROPOSED).length;
+  const aiAssignmentMap = assignments.reduce((map, assignment) => {
+    if (toBoolean_(assignment.data.CanAICham)) map[normalizeKey_(assignment.data.MaBai)] = true;
+    return map;
+  }, {});
+  const pendingAiSubmissions = submissions.filter((submission) =>
+    GRADABLE_SUBMISSION_STATUSES.includes(normalizeText_(submission.data.TrangThaiNop)) &&
+    !toBoolean_(submission.data.DaXuLyAI) &&
+    aiAssignmentMap[normalizeKey_(submission.data.MaBai)]).length;
 
-  const classCount = students.reduce((map, student) => {
+  const classCount = activeStudents.reduce((map, student) => {
     const className = normalizeText_(student.data.Lop) || 'Chưa phân lớp';
     map[className] = (map[className] || 0) + 1;
     return map;
@@ -65,6 +76,8 @@ function getDashboardSummary_() {
     validSubmissions,
     lateSubmissions,
     publishedGrades,
+    pendingApprovalGrades,
+    pendingAiSubmissions,
     classRows,
     updatedAt: formatDate_(now_()),
   };

@@ -23,7 +23,11 @@ function getAppConfig_() {
   return {
     spreadsheetId: properties.getProperty(CONFIG_KEYS.SPREADSHEET_ID),
     geminiApiKey: properties.getProperty(CONFIG_KEYS.GEMINI_API_KEY),
-    geminiModel: sheetConfig[CONFIG_KEYS.GEMINI_MODEL] || properties.getProperty(CONFIG_KEYS.GEMINI_MODEL) || 'gemini-2.5-flash',
+    geminiModel: sheetConfig[CONFIG_KEYS.GEMINI_MODEL] || properties.getProperty(CONFIG_KEYS.GEMINI_MODEL) || APP.DEFAULT_GEMINI_MODEL,
+    geminiFallbackModel: sheetConfig[CONFIG_KEYS.GEMINI_FALLBACK_MODEL] ||
+      properties.getProperty(CONFIG_KEYS.GEMINI_FALLBACK_MODEL) || APP.DEFAULT_GEMINI_FALLBACK_MODEL,
+    notifyOnPublish: toBoolean_(sheetConfig[CONFIG_KEYS.NOTIFY_ON_PUBLISH] ||
+      properties.getProperty(CONFIG_KEYS.NOTIFY_ON_PUBLISH)),
     geminiEndpoint: properties.getProperty(CONFIG_KEYS.GEMINI_ENDPOINT) ||
       'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',
     reminderDays: Math.max(0, reminderDays),

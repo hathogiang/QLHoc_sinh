@@ -11,6 +11,7 @@ function sendDeadlineReminders() {
       return isAssignmentOpen_(assignment) && deadlineMs !== null && deadlineMs >= nowMs && deadlineMs <= deadlineLimitMs;
     });
     const allSubmissions = getRecords_(SHEET.SUBMISSIONS);
+    cleanupOldReminderKeys_();
     let sent = 0;
     assignments.forEach((assignment) => {
       getStudentsForAssignment_(assignment).forEach((student) => {
@@ -43,6 +44,17 @@ function hasStudentSubmittedAssignment_(student, assignment, submissions) {
   });
 }
 
+/**
+ * Khóa chống gửi trùng chỉ cần cho ngày hiện tại; xóa khóa cũ để Script Properties không vượt hạn mức.
+ */
+function cleanupOldReminderKeys_() {
+  const properties = getScriptProperties_();
+  const todayPrefix = `REMINDER_${Utilities.formatDate(now_(), Session.getScriptTimeZone(), 'yyyyMMdd')}_`;
+  Object.keys(properties.getProperties())
+    .filter((key) => key.indexOf('REMINDER_') === 0 && key.indexOf(todayPrefix) !== 0)
+    .forEach((key) => properties.deleteProperty(key));
+}
+
 function sendDeadlineRemindersFromMenu() {
   return withErrorHandling_('sendDeadlineRemindersFromMenu', () => {
     const sent = sendDeadlineReminders();
@@ -71,4 +83,36 @@ function sendReminderOnce_(student, assignment, config) {
   GmailApp.sendEmail(student.data.Email, subject, body);
   properties.setProperty(propertyKey, String(now_()));
   return true;
+}
+
+/** Gửi email báo điểm khi bật NOTIFY_ON_PUBLISH. Không làm hỏng thao tác duyệt nếu gửi lỗi. */
+function notifyGradePublished_(gradeData, assignment) {
+  try {
+    const config = getAppConfig_();
+    if (!config.notifyOnPublish) return false;
+    const student = findStudent_(gradeData.MaHS);
+    const email = student ? normalizeText_(student.data.Email) : '';
+    if (!email) return false;
+    const maxScore = assignment ? toNumber_(assignment.data.DiemToiDa, 10) : 10;
+    const title = assignment ? assignment.data.TenBai : gradeData.MaBai;
+    const body = buildGradeEmailBody_(student.data.HoTen, title, gradeData, maxScore, config.schoolName);
+    GmailApp.sendEmail(email, `[EduGroup AI] Kết quả bài: ${title}`, body);
+    return true;
+  } catch (error) {
+    logEvent_('WARN', 'notifyGradePublished', `Không gửi được email báo điểm ${gradeData.MaDanhGia}: ${error.message}`);
+    return false;
+  }
+}
+
+function buildGradeEmailBody_(studentName, assignmentTitle, gradeData, maxScore, schoolName) {
+  return [
+    `Chào em ${normalizeText_(studentName)},`,
+    '',
+    `Bài tập: ${normalizeText_(assignmentTitle)}`,
+    `Điểm: ${gradeData.DiemChinhThuc}/${maxScore}`,
+    normalizeText_(gradeData.NhanXetGiaoVien) ? `Nhận xét của thầy/cô: ${normalizeText_(gradeData.NhanXetGiaoVien)}` : '',
+    normalizeText_(gradeData.GoiYCaiThien) ? `Gợi ý cải thiện:\n${normalizeText_(gradeData.GoiYCaiThien)}` : '',
+    '',
+    `${normalizeText_(schoolName) || 'EduGroup AI'} — email tự động, vui lòng không trả lời.`,
+  ].filter((line, index, list) => line !== '' || (index > 0 && list[index - 1] !== '')).join('\n');
 }

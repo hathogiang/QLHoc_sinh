@@ -7,6 +7,14 @@ const APP = Object.freeze({
   MAX_AI_BATCH_SIZE: 5,
   AI_RETRY_LIMIT: 2,
   LOCK_WAIT_MS: 20 * 1000,
+  // Apps Script giới hạn 6 phút/lần chạy; dừng chấm hàng loạt sớm để còn thời gian ghi dữ liệu.
+  AI_TIME_BUDGET_MS: 4 * 60 * 1000,
+  AI_GRADING_GUARD_SECONDS: 180,
+  MAX_AI_TEXT_CHARS: 24000,
+  MAX_AI_ATTACHMENTS: 3,
+  MAX_AI_ATTACHMENT_BYTES: 12 * 1024 * 1024,
+  DEFAULT_GEMINI_MODEL: 'gemini-3.6-flash',
+  DEFAULT_GEMINI_FALLBACK_MODEL: 'gemini-3.5-flash-lite',
 });
 
 const SHEET = Object.freeze({
@@ -32,6 +40,8 @@ const HEADERS = Object.freeze({
     'LinkTaiLieu', 'TieuChiDanhGia', 'MucTieuHocTap', 'DiemToiDa',
     'ChoPhepNopMuon', 'SoLanNopToiDa', 'CanAICham', 'CheDoCham', 'TrangThai',
     'NguoiTao', 'NgayTao',
+    // Cột mới luôn thêm vào CUỐI để không lệch dữ liệu của Sheet đang dùng.
+    'DapAnMau',
   ],
   [SHEET.SUBMISSIONS]: [
     'MaNop', 'ThoiGianNop', 'MaHS', 'HoTen', 'Lop', 'MaBai', 'LoaiNop',
@@ -44,6 +54,7 @@ const HEADERS = Object.freeze({
     'NhanXetAI', 'NhanXetGiaoVien', 'DiemManh', 'DiemYeu', 'GoiYCaiThien',
     'TrangThaiCham', 'CanGiaoVienKiemTra', 'LyDoCanKiemTra', 'LyDoDieuChinh',
     'NguoiCham', 'ThoiGianCham',
+    'ChiTietTieuChi', 'MoHinhAI',
   ],
   [SHEET.PROFESSIONAL]: [
     'MaHoatDong', 'TenHoatDong', 'ThoiGian', 'DiaDiem', 'NoiDung',
@@ -72,10 +83,24 @@ const STATUS = Object.freeze({
   AI_CHECK_LINK: 'CAN_KIEM_TRA_LINK',
 });
 
+/** Các trạng thái hợp lệ mà Gemini được phép trả về. */
+const AI_STATUSES = Object.freeze([
+  STATUS.AI_CAN_GRADE, STATUS.AI_MISSING_DATA, STATUS.AI_UNREADABLE_FILE, STATUS.AI_CHECK_LINK,
+]);
+
+const CONFIDENCE_LEVELS = Object.freeze(['CAO', 'TRUNG_BINH', 'THAP']);
+const GRADABLE_SUBMISSION_STATUSES = Object.freeze([
+  STATUS.SUBMISSION_WAITING, STATUS.SUBMISSION_LATE, STATUS.SUBMISSION_VALID,
+]);
+const ASSIGNMENT_TYPES = Object.freeze(['CaNhan', 'Nhom']);
+const GRADING_MODES = Object.freeze(['CaNhan', 'Nhom', 'NhomCoDieuChinhCaNhan']);
+
 const CONFIG_KEYS = Object.freeze({
   SPREADSHEET_ID: 'SPREADSHEET_ID',
   GEMINI_API_KEY: 'GEMINI_API_KEY',
   GEMINI_MODEL: 'GEMINI_MODEL',
+  GEMINI_FALLBACK_MODEL: 'GEMINI_FALLBACK_MODEL',
+  NOTIFY_ON_PUBLISH: 'NOTIFY_ON_PUBLISH',
   GEMINI_ENDPOINT: 'GEMINI_ENDPOINT',
   REMINDER_DAYS: 'REMINDER_DAYS',
   FORM_URL: 'FORM_URL',

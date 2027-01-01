@@ -52,7 +52,8 @@ function parseDateMs_(value) {
 
 function createId_(prefix) {
   const timestamp = Utilities.formatDate(now_(), Session.getScriptTimeZone(), 'yyyyMMddHHmmss');
-  const random = Math.floor(Math.random() * 900 + 100);
+  // Dùng UUID thay vì số ngẫu nhiên 3 chữ số để tránh trùng mã khi nhập hàng loạt trong cùng 1 giây.
+  const random = Utilities.getUuid().replace(/-/g, '').slice(0, 6).toUpperCase();
   return `${prefix}_${timestamp}_${random}`;
 }
 
@@ -65,8 +66,32 @@ function toBoolean_(value) {
 }
 
 function toNumber_(value, fallback) {
+  if (value === '' || value === null || value === undefined) return fallback;
   const number = Number(value);
   return Number.isFinite(number) ? number : fallback;
+}
+
+/** Đọc điểm, chấp nhận dấu phẩy thập phân kiểu Việt Nam (8,5). Trả về null nếu không hợp lệ. */
+function parseScore_(value) {
+  if (value === '' || value === null || value === undefined || typeof value === 'boolean') return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  const text = normalizeText_(value).replace(',', '.');
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  return Number(text);
+}
+
+function roundScore_(value) {
+  return Math.round(Number(value) * 100) / 100;
+}
+
+/** Tách chuỗi nhiều liên kết (Form nối bằng dấu phẩy/xuống dòng) thành danh sách URL http(s) duy nhất. */
+function splitLinks_(value) {
+  const matches = normalizeText_(value).match(/https?:\/\/[^\s,;]+/gi) || [];
+  return matches.filter((url, index) => matches.indexOf(url) === index);
+}
+
+function isSafeHttpUrl_(value) {
+  return /^https?:\/\/[^\s]+$/i.test(normalizeText_(value));
 }
 
 function escapeHtml_(value) {

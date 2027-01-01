@@ -23,7 +23,8 @@ function checkConfiguration() {
     const messages = [
       `Spreadsheet: ${config.spreadsheetId ? 'Đã cấu hình' : 'Chưa cấu hình'}`,
       `Gemini API key: ${config.geminiApiKey ? 'Đã cấu hình (được ẩn)' : 'Chưa cấu hình'}`,
-      `Gemini model: ${config.geminiModel}`,
+      `Gemini model: ${config.geminiModel} (dự phòng: ${config.geminiFallbackModel || 'không có'})`,
+      `Email báo điểm khi công bố: ${config.notifyOnPublish ? 'Bật' : 'Tắt'}`,
       `Form URL: ${config.formUrl || 'Chưa cấu hình'}`,
     ];
     SpreadsheetApp.getUi().alert(`${APP.NAME}\n\n${messages.join('\n')}`);

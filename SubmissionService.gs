@@ -5,9 +5,16 @@ function handleFormSubmit(event) {
     const lock = LockService.getScriptLock();
     lock.waitLock(APP.LOCK_WAIT_MS);
     try {
-      const responseSheet = event && event.range ? event.range.getSheet() : null;
-      const row = event && event.range ? event.range.getRow() : null;
-      if (responseSheet && responseSheet.getName() === SHEET.FORM_RESPONSES) {
+      const range = event && event.range ? event.range : null;
+      const responseSheet = range ? range.getSheet() : null;
+      const row = range ? range.getRow() : null;
+      if (responseSheet && responseSheet.getName() !== SHEET.SUBMISSIONS) {
+        // Mọi sự kiện onFormSubmit đều đến từ sheet phản hồi Form. Trước đây nếu sheet chưa đổi tên
+        // thành PhanHoiForm, hệ thống xử lý nhầm dòng cùng số thứ tự trong sheet NopBai.
+        if (responseSheet.getName() !== SHEET.FORM_RESPONSES) {
+          logEvent_('WARN', 'handleFormSubmit',
+            `Phản hồi đến từ sheet "${responseSheet.getName()}". Nên đổi tên sheet này thành "${SHEET.FORM_RESPONSES}".`);
+        }
         importFormResponse_(event.namedValues || getNamedValuesFromResponseRow_(responseSheet, row));
         markFormResponseImported_(responseSheet, row);
       } else if (row) processSubmissionRow_(row);
@@ -44,12 +51,14 @@ function importPendingFormResponses_() {
     sheet.getRange(1, importedColumn).setValue('_EduGroupImported');
   }
   const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, importedColumn).getValues();
+  const context = buildLookupContext_();
   let count = 0;
   values.forEach((row, index) => {
     if (row[importedColumn - 1]) return;
+    if (row.every((cell, cellIndex) => cellIndex === importedColumn - 1 || normalizeText_(cell) === '')) return;
     const namedValues = {};
     headers.forEach((header, headerIndex) => { namedValues[header] = [row[headerIndex]]; });
-    importFormResponse_(namedValues);
+    importFormResponse_(namedValues, context);
     sheet.getRange(index + 2, importedColumn).setValue(now_());
     count += 1;
   });
@@ -76,20 +85,23 @@ function getNamedValuesFromResponseRow_(sheet, rowNumber) {
   }, {});
 }
 
-function importFormResponse_(namedValues) {
+function importFormResponse_(namedValues, context) {
+  // Giữ nguyên kiểu dữ liệu (Date) khi chỉ có 1 giá trị; trước đây join() biến Date thành chuỗi tiếng Anh.
+  const unwrap = (value) => {
+    if (!Array.isArray(value)) return value;
+    return value.length === 1 ? value[0] : value.filter((item) => normalizeText_(item)).join(', ');
+  };
   const read = (aliases) => {
     const key = Object.keys(namedValues).find((header) => aliases.some((alias) => normalizeKey_(header) === normalizeKey_(alias)));
-    const value = key ? namedValues[key] : '';
-    return Array.isArray(value) ? value.join(', ') : value;
+    return key ? unwrap(namedValues[key]) : '';
   };
   const readMany = (aliases) => aliases.map((alias) => {
     const key = Object.keys(namedValues).find((header) => normalizeKey_(header) === normalizeKey_(alias));
-    const value = key ? namedValues[key] : '';
-    return Array.isArray(value) ? value.join(', ') : value;
+    return key ? unwrap(namedValues[key]) : '';
   }).filter((value) => normalizeText_(value)).join(', ');
   const timestamp = read(FORM_FIELD_ALIASES.timestamp) || now_();
-  const studentId = read(FORM_FIELD_ALIASES.studentId);
-  const assignmentId = read(FORM_FIELD_ALIASES.assignmentId);
+  const studentId = normalizeText_(read(FORM_FIELD_ALIASES.studentId));
+  const assignmentId = normalizeText_(read(FORM_FIELD_ALIASES.assignmentId));
   const incomingTimeMs = parseDateMs_(timestamp);
   const duplicates = getRecords_(SHEET.SUBMISSIONS).some((submission) => {
     if (normalizeKey_(submission.data.MaHS) !== normalizeKey_(studentId) ||
@@ -105,29 +117,43 @@ function importFormResponse_(namedValues) {
   if (duplicates) return false;
   const row = appendRecord_(SHEET.SUBMISSIONS, {
     MaNop: createId_('NOP'),
-    ThoiGianNop: timestamp,
+    ThoiGianNop: incomingTimeMs !== null ? new Date(incomingTimeMs) : timestamp,
     MaHS: studentId,
-    HoTen: read(FORM_FIELD_ALIASES.fullName),
-    Lop: read(FORM_FIELD_ALIASES.className),
+    HoTen: normalizeText_(read(FORM_FIELD_ALIASES.fullName)),
+    Lop: normalizeText_(read(FORM_FIELD_ALIASES.className)),
     MaBai: assignmentId,
-    LoaiNop: read(FORM_FIELD_ALIASES.submissionType),
+    LoaiNop: normalizeText_(read(FORM_FIELD_ALIASES.submissionType)),
     LinkFile: readMany(FORM_FIELD_ALIASES.fileLink),
-    NoiDungNop: read(FORM_FIELD_ALIASES.content),
-    MaNhom: read(FORM_FIELD_ALIASES.groupId),
-    TenNhom: read(FORM_FIELD_ALIASES.groupName),
+    NoiDungNop: normalizeText_(read(FORM_FIELD_ALIASES.content)),
+    MaNhom: normalizeText_(read(FORM_FIELD_ALIASES.groupId)),
+    TenNhom: normalizeText_(read(FORM_FIELD_ALIASES.groupName)),
     NguoiNopDaiDien: studentId,
   });
-  processSubmissionRow_(row);
+  processSubmissionRow_(row, context);
   return true;
+}
+
+/** Đọc HocSinh/BaiTap một lần cho cả lượt đồng bộ, tránh đọc lại toàn bộ sheet cho mỗi bài nộp. */
+function buildLookupContext_() {
+  const index = (records, field) => records.reduce((map, record) => {
+    const key = normalizeKey_(record.data[field]);
+    if (key && !map[key]) map[key] = record;
+    return map;
+  }, {});
+  return {
+    students: index(getRecords_(SHEET.STUDENTS), 'MaHS'),
+    assignments: index(getRecords_(SHEET.ASSIGNMENTS), 'MaBai'),
+  };
 }
 
 function synchronizeSubmissions_(showLog) {
   const submissions = getRecords_(SHEET.SUBMISSIONS);
+  const context = buildLookupContext_();
   let count = 0;
   submissions.forEach((submission) => {
     if (!normalizeText_(submission.data.NgayDongBo) ||
         normalizeKey_(submission.data.TrangThaiNop) === STATUS.SUBMISSION_INVALID) {
-      processSubmissionRecord_(submission, submissions);
+      processSubmissionRecord_(submission, submissions, context);
       count += 1;
     }
   });
@@ -135,18 +161,18 @@ function synchronizeSubmissions_(showLog) {
   return count;
 }
 
-function processSubmissionRow_(rowNumber) {
+function processSubmissionRow_(rowNumber, context) {
   const allSubmissions = getRecords_(SHEET.SUBMISSIONS);
   const record = allSubmissions.find((item) => item.rowNumber === rowNumber);
   if (!record) throw new Error(`Không đọc được dòng bài nộp ${rowNumber}.`);
-  processSubmissionRecord_(record, allSubmissions);
+  processSubmissionRecord_(record, allSubmissions, context);
 }
 
-function processSubmissionRecord_(submission, allSubmissions) {
+function processSubmissionRecord_(submission, allSubmissions, context) {
   const submissionsList = allSubmissions || getRecords_(SHEET.SUBMISSIONS);
   const data = submission.data;
-  const student = findStudent_(data.MaHS);
-  const assignment = findAssignment_(data.MaBai);
+  const student = context ? context.students[normalizeKey_(data.MaHS)] || null : findStudent_(data.MaHS);
+  const assignment = context ? context.assignments[normalizeKey_(data.MaBai)] || null : findAssignment_(data.MaBai);
   const errors = [];
   if (!student) errors.push('Mã học sinh không tồn tại.');
   if (!assignment) errors.push('Mã bài tập không tồn tại.');
@@ -188,8 +214,8 @@ function processSubmissionRecord_(submission, allSubmissions) {
     MaNop: normalizeText_(data.MaNop) || createId_('NOP'),
     HoTen: student ? student.data.HoTen : data.HoTen,
     Lop: student ? student.data.Lop : data.Lop,
-    MaNhom: student ? student.data.MaNhom : data.MaNhom,
-    TenNhom: student ? student.data.Nhom : data.TenNhom,
+    MaNhom: student ? (normalizeText_(student.data.MaNhom) || data.MaNhom) : data.MaNhom,
+    TenNhom: student ? (normalizeText_(student.data.Nhom) || data.TenNhom) : data.TenNhom,
     LanNop: attemptCount,
     LaNopMuon: isLate,
     TrangThaiNop: errors.length ? STATUS.SUBMISSION_INVALID : (isLate ? STATUS.SUBMISSION_LATE : STATUS.SUBMISSION_WAITING),
